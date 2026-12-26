@@ -944,6 +944,9 @@ changes that have also been backported to the 2.0.x branch since 2.0.1.
   request, `GoAwayUncertainStreamException` that it may have. See the
   @ref[HTTP/2 client documentation](../client-side/http2.md)
   ([PR2076](https://github.com/apache/pekko-http/pull/2076), [PR2566](https://github.com/apache/pekko-http/pull/2566)).
+* Java API: the `Expect`, `If-Range` and `Upgrade` headers have classes in `javadsl.model.headers` (`Expect`,
+  `IfRange`, `Upgrade` and `UpgradeProtocol`), so Java code can create them and read them by type
+  ([PR2538](https://github.com/apache/pekko-http/pull/2538)).
 
 ### Bug Fixes
 
