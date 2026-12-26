@@ -79,11 +79,13 @@ enum, set to `on` or `off`. The section names are the same as in
 | `json-generator-features` | `JsonGenerator.Feature` | `pekko-http-jackson` |
 
 Features that are not listed keep the Jackson default, and an unknown name fails the creation of the mapper. The
-settings apply to the default mapper, that is to `Jackson.marshaller()` and `Jackson.unmarshaller(MyType.class)`.
+settings apply to the default mapper, that is to the methods that take no mapper, such as `Jackson.marshaller()` and
+`Jackson.unmarshaller(MyType.class)`. They are read with `ConfigFactory.load()`, so put them in your
+`application.conf`. A config that is only passed to the `ActorSystem` is not used.
 
-Both modules write the properties of an object in alphabetical order by default: `pekko-http-jackson` enables
-`MapperFeature.SORT_PROPERTIES_ALPHABETICALLY` in its reference config, and for Jackson 3 it is the Jackson default.
-To write them in their declared order instead, switch the feature off in your `application.conf`:
+`pekko-http-jackson` writes the properties of an object in alphabetical order by default, as its reference config
+enables `MapperFeature.SORT_PROPERTIES_ALPHABETICALLY`. To write them without sorting them, switch the feature off in
+your `application.conf`:
 
 ```
 pekko.http.marshallers.jackson {
@@ -93,8 +95,26 @@ pekko.http.marshallers.jackson {
 }
 ```
 
-Use `pekko.http.marshallers.jackson3` in the same way for `pekko-http-jackson3`. Its reference config enables
-`DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES`, which you can switch off under `deserialization-features`.
+Without sorting, a record is written in the order of its components. For other classes the order is not guaranteed,
+as the JVM does not guarantee the order of the methods that Jackson finds, so use `@JsonPropertyOrder` where you need
+a fixed order.
+
+The settings of `pekko-http-jackson3` are under `pekko.http.marshallers.jackson3`. Sorting alphabetically is the
+default of Jackson 3, but it writes the properties that are constructor parameters first, in the order of the
+parameters. A record is therefore written in the order of its components, and switching
+`SORT_PROPERTIES_ALPHABETICALLY` off does not change that. To write records in alphabetical order, as
+`pekko-http-jackson` does by default, switch off `MapperFeature.SORT_CREATOR_PROPERTIES_FIRST`:
+
+```
+pekko.http.marshallers.jackson3 {
+  mapper-features {
+    SORT_CREATOR_PROPERTIES_FIRST = off
+  }
+}
+```
+
+The reference config of `pekko-http-jackson3` enables `DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES`, which you
+can switch off under `deserialization-features`.
 
 **A preconfigured mapper builder.** For a mapper that differs from the default one, or for settings that are not
 features, such as registering a Jackson module, use `Jackson.mapperBuilder()` (available in both modules since 2.1.0).
@@ -107,8 +127,9 @@ Marshaller<Pet, RequestEntity> marshaller =
         Jackson.mapperBuilder().disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY));
 ```
 
-Each of these calls builds a mapper. To share one mapper between a marshaller and an unmarshaller, build it yourself
-and pass it to the methods that take an `ObjectMapper`:
+Each of these calls creates a mapper of its own, so changing the builder afterwards does not affect a marshaller or
+an unmarshaller that was created from it. To share one mapper between a marshaller and an unmarshaller, build it
+yourself and pass it to the methods that take an `ObjectMapper`:
 
 ```java
 JsonMapper mapper =
@@ -117,7 +138,7 @@ Marshaller<Pet, RequestEntity> marshaller = Jackson.marshaller(mapper);
 Unmarshaller<HttpEntity, Pet> unmarshaller = Jackson.unmarshaller(mapper, Pet.class);
 ```
 
-Refer to @github[this file](/http-tests/src/main/java/org/apache/pekko/http/javadsl/server/examples/petstore/PetStoreExample.java) in the sources for the complete example.
+Refer to @github[this file](/http-tests/src/main/java/org/apache/pekko/http/javadsl/server/examples/petstore/PetStoreExample.java) in the sources for the complete Pet Store example.
 
 We also now support Jackson v3. 
 

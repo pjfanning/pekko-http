@@ -48,6 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** A JSON marshaller/unmarshaller using the Jackson library. */
 public class Jackson {
+  private static final String CONFIG_PATH = "pekko.http.marshallers.jackson3";
+
   private static final ObjectMapper defaultObjectMapper = createMapper();
 
   /** INTERNAL API */
@@ -91,6 +93,9 @@ public class Jackson {
   /**
    * Returns a marshaller that converts a value of type {@code T} to a JSON {@link RequestEntity}
    * using a mapper that is built from the given builder, see {@link #mapperBuilder()}.
+   *
+   * <p>The mapper is built when this method is called, so later changes to the builder do not
+   * affect the result.
    *
    * @param <T> the type of the value to marshal
    * @param builder the builder of the ObjectMapper to use for serialization
@@ -153,6 +158,9 @@ public class Jackson {
    * Returns an unmarshaller that converts a JSON {@link HttpEntity} to a value of the given type
    * using a mapper that is built from the given builder, see {@link #mapperBuilder()}.
    *
+   * <p>The mapper is built when this method is called, so later changes to the builder do not
+   * affect the result.
+   *
    * @param <T> the target type
    * @param builder the builder of the ObjectMapper to use for deserialization
    * @param expectedType the class of the target type
@@ -166,6 +174,9 @@ public class Jackson {
   /**
    * Returns an unmarshaller that converts a JSON {@link ByteString} to a value of the given type
    * using a mapper that is built from the given builder, see {@link #mapperBuilder()}.
+   *
+   * <p>The mapper is built when this method is called, so later changes to the builder do not
+   * affect the result.
    *
    * @param <T> the target type
    * @param builder the builder of the ObjectMapper to use for deserialization
@@ -211,7 +222,7 @@ public class Jackson {
   }
 
   private static Config defaultConfig() {
-    return ConfigFactory.load().getConfig("pekko.http.marshallers.jackson3");
+    return ConfigFactory.load().getConfig(CONFIG_PATH);
   }
 
   private static ObjectMapper createMapper() {
@@ -308,7 +319,8 @@ public class Jackson {
         feature = Enum.valueOf(featureType, name);
       } catch (IllegalArgumentException e) {
         throw new IllegalArgumentException(
-            "Unknown Jackson feature [" + name + "] in config [" + path + "]", e);
+            "Unknown Jackson feature [" + name + "] in config [" + CONFIG_PATH + "." + path + "]",
+            e);
       }
       configure.accept(feature, features.getBoolean(ConfigUtil.quoteString(name)));
     }

@@ -38,13 +38,16 @@ import com.typesafe.config.ConfigFactory;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.apache.pekko.http.javadsl.marshalling.Marshaller;
 import org.apache.pekko.http.javadsl.model.ContentTypes;
 import org.apache.pekko.http.javadsl.model.HttpEntities;
+import org.apache.pekko.http.javadsl.model.HttpEntity;
 import org.apache.pekko.http.javadsl.model.HttpRequest;
 import org.apache.pekko.http.javadsl.model.RequestEntity;
 import org.apache.pekko.http.javadsl.model.StatusCodes;
 import org.apache.pekko.http.javadsl.server.Route;
 import org.apache.pekko.http.javadsl.testkit.JUnitJupiterRouteTest;
+import org.apache.pekko.http.javadsl.unmarshalling.Unmarshaller;
 import org.apache.pekko.util.ByteString;
 import org.junit.jupiter.api.Test;
 
@@ -238,7 +241,9 @@ public class JacksonTest extends JUnitJupiterRouteTest {
     IllegalArgumentException ex =
         assertThrows(IllegalArgumentException.class, () -> Jackson.createMapper(config));
     assertEquals(
-        "Unknown Jackson feature [NO_SUCH_FEATURE] in config [mapper-features]", ex.getMessage());
+        "Unknown Jackson feature [NO_SUCH_FEATURE] in config"
+            + " [pekko.http.marshallers.jackson.mapper-features]",
+        ex.getMessage());
   }
 
   @Test
@@ -295,6 +300,48 @@ public class JacksonTest extends JUnitJupiterRouteTest {
             .toCompletableFuture()
             .get(3, TimeUnit.SECONDS);
     assertEquals("value", result.field());
+  }
+
+  @Test
+  public void changingABuilderDoesNotAffectWhatWasCreatedFromIt() throws Exception {
+    JsonMapper.Builder builder = Jackson.mapperBuilder();
+    Marshaller<OrderedData, RequestEntity> marshaller = Jackson.marshaller(builder);
+    Unmarshaller<HttpEntity, SomeData> unmarshaller = Jackson.unmarshaller(builder, SomeData.class);
+    Unmarshaller<ByteString, SomeData> byteStringUnmarshaller =
+        Jackson.byteStringUnmarshaller(builder, SomeData.class);
+
+    // the builder is reused for a mapper with other settings
+    builder
+        .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    Jackson.marshaller(builder);
+    Jackson.unmarshaller(builder, SomeData.class);
+    Jackson.byteStringUnmarshaller(builder, SomeData.class);
+
+    runRoute(
+            complete(StatusCodes.OK, new OrderedData("z", "a", "m"), marshaller),
+            HttpRequest.GET("/"))
+        .assertEntity("{\"apple\":\"a\",\"mango\":\"m\",\"zebra\":\"z\"}");
+    ExecutionException ex =
+        assertThrows(
+            ExecutionException.class,
+            () ->
+                unmarshaller
+                    .unmarshal(invalidEntity, system())
+                    .toCompletableFuture()
+                    .get(3, TimeUnit.SECONDS));
+    assertInstanceOf(Jackson.JacksonUnmarshallingException.class, ex.getCause());
+    ExecutionException ex2 =
+        assertThrows(
+            ExecutionException.class,
+            () ->
+                byteStringUnmarshaller
+                    .unmarshal(
+                        ByteString.fromString("{\"field\":\"value\",\"droids\":\"none\"}"),
+                        system())
+                    .toCompletableFuture()
+                    .get(3, TimeUnit.SECONDS));
+    assertInstanceOf(Jackson.JacksonUnmarshallingException.class, ex2.getCause());
   }
 
   private static Config getDefaultConfig() {
